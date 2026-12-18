@@ -4,11 +4,42 @@ final class GridPanel: NSPanel {
     override var canBecomeKey: Bool { true }
 }
 
+struct GridSelection {
+    private(set) var start: [Int]?
+    private(set) var end: [Int]?
+
+    mutating func click(_ cell: [Int]) -> [Int]? {
+        if let start { return start + cell }
+        start = cell
+        end = cell
+        return nil
+    }
+
+    mutating func hover(_ cell: [Int]) {
+        if start != nil { end = cell }
+    }
+}
+
 final class Grid: NSView {
     var title = ""
     var finish: (([Int]?) -> Void)?
-    private var start: [Int]?
-    private var end: [Int]?
+    var began: ((Grid) -> Void)?
+    private var selection = GridSelection()
+    private var tracking: NSTrackingArea?
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking { removeTrackingArea(tracking) }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseMoved, .activeAlways, .inVisibleRect],
+                                  owner: self, userInfo: nil)
+        addTrackingArea(area)
+        tracking = area
+    }
+
+    func reset() {
+        selection = GridSelection()
+        needsDisplay = true
+    }
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -20,15 +51,22 @@ final class Grid: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
-        start = cell(event)
-        mouseDragged(with: event)
+        window?.makeKey()
+        window?.makeFirstResponder(self)
+        if let cells = selection.click(cell(event)) {
+            finish?(cells)
+        } else {
+            began?(self)
+            needsDisplay = true
+        }
     }
-    override func mouseDragged(with event: NSEvent) {
-        end = cell(event)
-        needsDisplay = true
-    }
-    override func mouseUp(with event: NSEvent) {
-        if let start { finish?(start + cell(event)) }
+    override func mouseMoved(with event: NSEvent) {
+        guard selection.start != nil else { return }
+        let next = cell(event)
+        if next != selection.end {
+            selection.hover(next)
+            needsDisplay = true
+        }
     }
     override func rightMouseDown(with event: NSEvent) { finish?(nil) }
     override func cancelOperation(_ sender: Any?) { finish?(nil) }
@@ -44,7 +82,7 @@ final class Grid: NSView {
             for x in 0..<12 {
                 let rect = CGRect(x: CGFloat(x)*w, y: CGFloat(y)*h, width: w, height: h)
                 let path = NSBezierPath(roundedRect: rect.insetBy(dx: 2, dy: 2), xRadius: 7, yRadius: 7)
-                if let a = start, let b = end,
+                if let a = selection.start, let b = selection.end,
                    (min(a[0],b[0])...max(a[0],b[0])).contains(x),
                    (min(a[1],b[1])...max(a[1],b[1])).contains(y) {
                     NSColor.systemTeal.withAlphaComponent(0.75).setFill()
@@ -54,8 +92,8 @@ final class Grid: NSView {
                 path.stroke()
             }
         }
-        if start == nil {
-            let label = NSAttributedString(string: title + "    ·    Drag to save    ·    Esc to cancel",
+        if selection.start == nil {
+            let label = NSAttributedString(string: title + "    ·    Click two corners    ·    Esc to cancel",
                 attributes: [.font: NSFont.systemFont(ofSize: 16, weight: .semibold), .foregroundColor: NSColor.white])
             let p = CGPoint(x: bounds.midX-label.size().width/2, y: bounds.midY-label.size().height/2)
             NSColor.black.withAlphaComponent(0.85).setFill()

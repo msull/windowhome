@@ -17,6 +17,7 @@ pub struct Request {
 #[serde(rename_all = "lowercase")]
 enum Selection {
     Grid { display: String, cells: [u8; 4] },
+    Move { display: String, cells: [u8; 4] },
     Frame(Rect),
 }
 
@@ -80,6 +81,13 @@ fn apply(layouts: &mut Layouts, request: Request) -> Result<Reply, String> {
     {
         return Err("Cannot identify displays".into());
     }
+    if let Some(Selection::Move { display, cells }) = selection {
+        let frame = resolve(&screens, &grid(display, cells)?)?;
+        return Ok(Reply {
+            frame,
+            saved: false,
+        });
+    }
     // UUIDs are sorted by BTreeMap. Positions and primary display may change.
     let profile = screens.keys().cloned().collect::<Vec<_>>().join(",");
     let key = match slot {
@@ -89,6 +97,7 @@ fn apply(layouts: &mut Layouts, request: Request) -> Result<Reply, String> {
     };
     let saved = selection.is_some();
     let place = match selection {
+        Some(Selection::Move { .. }) => unreachable!(),
         Some(Selection::Grid { display, cells }) => grid(display, cells)?,
         Some(Selection::Frame(frame)) => capture(frame, &screens)?,
         None => layouts
@@ -97,6 +106,14 @@ fn apply(layouts: &mut Layouts, request: Request) -> Result<Reply, String> {
             .cloned()
             .ok_or("No placement saved here. Add Shift to the shortcut to set one.")?,
     };
+    let frame = resolve(&screens, &place)?;
+    if saved {
+        layouts.entry(profile).or_default().insert(key, place);
+    }
+    Ok(Reply { frame, saved })
+}
+
+fn resolve(screens: &BTreeMap<String, Rect>, place: &Place) -> Result<Rect, String> {
     let &[l, t, w, h] = screens.get(&place.display).ok_or("Display unavailable")?;
     let [x, y, a, b] = place.fractions;
     if !valid(place.fractions) || x < 0. || y < 0. || x + a > 1.000001 || y + b > 1.000001 {
@@ -110,13 +127,14 @@ fn apply(layouts: &mut Layouts, request: Request) -> Result<Reply, String> {
         ((x + a) * w).round() - left,
         ((y + b) * h).round() - top,
     ];
-    if saved {
-        layouts.entry(profile).or_default().insert(key, place);
-    }
-    Ok(Reply { frame, saved })
+    Ok(frame)
 }
 
 pub fn handle(path: &Path, request: Request) -> Result<Reply, String> {
+    // One-time moves work even if the layout file is inaccessible.
+    if matches!(request.selection, Some(Selection::Move { .. })) {
+        return apply(&mut Layouts::new(), request);
+    }
     let mut layouts = match fs::read(path) {
         Ok(bytes) => {
             serde_json::from_slice(&bytes).map_err(|e| format!("Cannot read layouts: {e}"))?
@@ -160,7 +178,19 @@ mod tests {
         }
     }
     #[test]
-    fn reverse_drag_above_primary() {
+    fn move_once_does_not_need_storage_or_app_identity() {
+        let mut request = req(0);
+        request.bundle.clear();
+        request.selection = Some(Selection::Move {
+            display: "top".into(),
+            cells: [11, 7, 6, 0],
+        });
+        let reply = handle(Path::new("."), request).unwrap();
+        assert!(!reply.saved);
+        assert_eq!(reply.frame, [0., -800., 600., 800.]);
+    }
+    #[test]
+    fn reverse_selection_above_primary() {
         assert_eq!(
             apply(&mut Layouts::new(), set(0)).unwrap().frame,
             [0., -800., 600., 800.]

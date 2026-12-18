@@ -20,6 +20,7 @@ final class Controller: NSObject, NSApplicationDelegate {
         .appendingPathComponent("WindowHome/layouts.json").path
     var panels: [NSPanel] = []
     var hotkeys: [EventHotKeyRef] = []
+    let moveOnce = 30
     var restore: NSRunningApplication?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -38,34 +39,38 @@ final class Controller: NSObject, NSApplicationDelegate {
             DispatchQueue.main.async { controller.performAction(Int(id.id)) }
             return noErr
         }, 1, &spec, Unmanaged.passUnretained(self).toOpaque(), nil)
+        func addCommand(_ name: String, tag: Int, key: Int? = nil, label: String = "", shift: Bool = false) {
+            var title = name
+            if let key {
+                let modifiers = controlKey | optionKey | cmdKey | (shift ? shiftKey : 0)
+                var ref: EventHotKeyRef?
+                let id = EventHotKeyID(signature: 0x57484F4D, id: UInt32(tag))
+                if installed == noErr && RegisterEventHotKey(UInt32(key), UInt32(modifiers), id,
+                    GetApplicationEventTarget(), 0, &ref) == noErr, let ref {
+                    hotkeys.append(ref)
+                    title += "     ⌃⌥" + (shift ? "⇧" : "") + "⌘" + label
+                } else { title += "    (shortcut unavailable)" }
+            }
+            let item = menu.addItem(withTitle: title, action: #selector(chosen(_:)), keyEquivalent: "")
+            item.target = self
+            item.tag = tag
+        }
+        addCommand("Move with Grid…", tag: moveOnce, key: kVK_ANSI_G, label: "G")
         let keys = [kVK_ANSI_H,kVK_ANSI_1,kVK_ANSI_2,kVK_ANSI_3,kVK_ANSI_4,kVK_ANSI_5]
         for mode in 0...2 {
-            if mode > 0 { menu.addItem(.separator()) }
-            menu.addItem(withTitle: ["Move focused window","Draw and save","Keep current position"][mode], action: nil, keyEquivalent: "")
+            menu.addItem(.separator())
+            menu.addItem(withTitle: ["Move focused window","Select and save","Keep current position"][mode], action: nil, keyEquivalent: "")
             for slot in 0...5 {
-                let tag = mode*10+slot
-                var name = slot == 0 ? "App home" : "Work zone \(slot)"
-                if mode < 2 || slot == 0 {
-                    let modifiers = controlKey | optionKey | cmdKey | (mode == 1 ? shiftKey : 0)
-                    let key = mode == 2 ? kVK_ANSI_K : keys[slot]
-                    let label = mode == 2 ? "K" : (slot == 0 ? "H" : String(slot))
-                    var ref: EventHotKeyRef?
-                    let id = EventHotKeyID(signature: 0x57484F4D, id: UInt32(tag))
-                    if installed == noErr && RegisterEventHotKey(UInt32(key), UInt32(modifiers), id,
-                        GetApplicationEventTarget(), 0, &ref) == noErr, let ref {
-                        hotkeys.append(ref)
-                        name += "     ⌃⌥" + (mode == 1 ? "⇧" : "") + "⌘" + label
-                    } else { name += "    (shortcut unavailable)" }
-                }
-                let item = menu.addItem(withTitle: name, action: #selector(chosen(_:)), keyEquivalent: "")
-                item.target = self
-                item.tag = tag
+                let name = slot == 0 ? "App home" : "Work zone \(slot)"
+                let key = mode == 2 ? (slot == 0 ? kVK_ANSI_K : nil) : keys[slot]
+                let label = mode == 2 ? "K" : (slot == 0 ? "H" : String(slot))
+                addCommand(name, tag: mode*10+slot, key: key, label: label, shift: mode == 1)
             }
         }
         menu.addItem(.separator())
         if CommandLine.arguments.contains("--check-hotkeys") {
-            print("Registered \(hotkeys.count) of 13 shortcuts on \(NSScreen.screens.count) screens")
-            exit(hotkeys.count == 13 ? 0 : 1)
+            print("Registered \(hotkeys.count) of 14 shortcuts on \(NSScreen.screens.count) screens")
+            exit(hotkeys.count == 14 ? 0 : 1)
         }
         menu.addItem(withTitle: "Quit WindowHome", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     }
@@ -88,18 +93,26 @@ final class Controller: NSObject, NSApplicationDelegate {
             let screens = try displays()
             let slot = tag % 10
             let bundle = window.app.bundleIdentifier ?? ""
-            if tag / 10 == 1 {
+            if tag / 10 == 1 || tag == moveOnce {
+                let transient = tag == moveOnce
                 restore = window.app
                 for screen in NSScreen.screens {
                     guard let id = screen.uuid else { continue }
                     let panel = GridPanel(contentRect: screen.visibleFrame, styleMask: [.borderless],
                                           backing: .buffered, defer: false)
                     panel.level = .floating
+                    panel.acceptsMouseMovedEvents = true
                     panel.isOpaque = false
                     panel.backgroundColor = .clear
                     panel.hidesOnDeactivate = false
                     let grid = Grid(frame: NSRect(origin: .zero, size: screen.visibleFrame.size))
                     grid.title = slot == 0 ? "Home for " + (window.app.localizedName ?? bundle) : "Work zone \(slot)"
+                    if transient { grid.title = "Move once · No changes to saved positions" }
+                    grid.began = { [weak self] active in
+                        for panel in self?.panels ?? [] {
+                            if let other = panel.contentView as? Grid, other !== active { other.reset() }
+                        }
+                    }
                     grid.finish = { [weak self] cells in
                         guard let self else { return }
                         self.closeGrid()
@@ -107,7 +120,7 @@ final class Controller: NSObject, NSApplicationDelegate {
                         do {
                             guard try displays() == screens else { throw Problem("Displays changed. Try again.") }
                             let frame = try placement(self.path, screens: screens, bundle: bundle, slot: slot,
-                                                      selection: ["grid": ["display": id, "cells": cells]])
+                                                      selection: [transient ? "move" : "grid": ["display": id, "cells": cells]])
                             try window.move(frame)
                         } catch { self.report(error) }
                     }
@@ -152,7 +165,17 @@ if CommandLine.arguments.contains("--self-test") {
                              selection: ["grid": ["display":"upper", "cells":[0,0,5,7]]])
     let load = try placement(file, screens: displays, bundle: "test", slot: 0, selection: nil)
     precondition(save == load && load == [-100,-800,600,800])
-    print("WindowHome bridge OK")
+    let before = try Data(contentsOf: URL(fileURLWithPath: file))
+    var selection = GridSelection()
+    precondition(selection.click([11,7]) == nil)
+    selection.hover([7,1])
+    precondition(selection.end == [7,1])
+    let cells = selection.click([6,0])!
+    let once = try placement(file, screens: displays, bundle: "", slot: 0,
+                             selection: ["move": ["display":"upper", "cells":cells]])
+    let after = try Data(contentsOf: URL(fileURLWithPath: file))
+    precondition(once == [500,-800,600,800] && before == after)
+    print("WindowHome grid and bridge OK")
 } else {
     let app = NSApplication.shared
     let controller = Controller()
