@@ -1,9 +1,9 @@
 #!/bin/bash
 set -euo pipefail
 repo=$1 version=$2 sum=$3
-[[ "$repo" =~ ^[A-Za-z0-9_.-]+/homebrew-windowhome$ ]]
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-[[ "$sum" =~ ^[a-f0-9]{64}$ ]]
+[[ "$repo" =~ ^[A-Za-z0-9_.-]+/homebrew-windowhome$ ]] || exit 1
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+[[ "$sum" =~ ^[a-f0-9]{64}$ ]] || exit 1
 cat <<RUBY
 cask "windowhome" do
   version "$version"
@@ -15,7 +15,7 @@ cask "windowhome" do
   homepage "https://github.com/$repo"
 
   depends_on arch: :arm64
-  depends_on macos: ">= :ventura"
+  depends_on macos: :ventura
 
   app "WindowHome.app"
 

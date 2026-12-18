@@ -2,7 +2,16 @@
 
 A macOS menu bar tool for sending the focused window home or to one of five shared work zones. Rust stores a separate layout for each set of display UUIDs.
 
-Run the layout tests with `cargo test --locked`.
+## Install
+
+The first Homebrew release targets Apple Silicon on macOS 13 or later. Once published, install and launch with
+
+```sh
+brew install --cask msull/windowhome/windowhome
+open -a WindowHome
+```
+
+Until then, build locally. See [release instructions](RELEASE.md) for signing, notarization, upgrades and the Homebrew tap.
 
 ## Build and run
 
@@ -13,7 +22,7 @@ scripts/build.sh
 open dist/WindowHome.app
 ```
 
-The build ad hoc signs the app and checks a round trip across the Swift/Rust interface. Look for the four-pane rectangle in the menu bar. On first use, grant WindowHome access in System Settings → Privacy & Security → Accessibility. Retry the shortcut. After rebuilding, macOS may need you to remove and re-add the app to that list.
+By default the build signs the app ad hoc and checks a round trip across the Swift/Rust interface. Look for the four-pane rectangle in the menu bar. On first use, grant WindowHome access in System Settings → Privacy & Security → Accessibility. Retry the shortcut. After rebuilding, macOS may need you to remove and re-add the app to that list.
 
 ## Try it
 
@@ -31,6 +40,8 @@ Rust in `src/lib.rs` resolves placements, validates geometry and saves to `~/Lib
 Swift in `native/` implements the menu, system hotkeys, AppKit grid panels and Accessibility calls. The focused window is captured before opening panels. Drawing saves before attempting the move. Apps may clamp dimensions or decline resizing. Full-screen windows are excluded. Saving existing bounds requires the whole window inside a single usable display.
 
 ## Checks
+
+Run `scripts/check.sh` for the complete local CI and packaging checks. Individual checks follow.
 
 ```sh
 cargo fmt --all --check
