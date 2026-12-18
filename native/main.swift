@@ -41,14 +41,14 @@ final class Controller: NSObject, NSApplicationDelegate {
         let keys = [kVK_ANSI_H,kVK_ANSI_1,kVK_ANSI_2,kVK_ANSI_3,kVK_ANSI_4,kVK_ANSI_5]
         for mode in 0...2 {
             if mode > 0 { menu.addItem(.separator()) }
-            menu.addItem(withTitle: ["Move focused window","Draw and save","Save current position"][mode], action: nil, keyEquivalent: "")
+            menu.addItem(withTitle: ["Move focused window","Draw and save","Keep current position"][mode], action: nil, keyEquivalent: "")
             for slot in 0...5 {
                 let tag = mode*10+slot
                 var name = slot == 0 ? "App home" : "Work zone \(slot)"
                 if mode < 2 || slot == 0 {
                     let modifiers = controlKey | optionKey | cmdKey | (mode == 1 ? shiftKey : 0)
-                    let key = mode == 2 ? kVK_ANSI_S : keys[slot]
-                    let label = mode == 2 ? "S" : (slot == 0 ? "H" : String(slot))
+                    let key = mode == 2 ? kVK_ANSI_K : keys[slot]
+                    let label = mode == 2 ? "K" : (slot == 0 ? "H" : String(slot))
                     var ref: EventHotKeyRef?
                     let id = EventHotKeyID(signature: 0x57484F4D, id: UInt32(tag))
                     if installed == noErr && RegisterEventHotKey(UInt32(key), UInt32(modifiers), id,
@@ -123,7 +123,7 @@ final class Controller: NSObject, NSApplicationDelegate {
                 let frame = try placement(path, screens: screens, bundle: bundle, slot: slot, selection: selection)
                 if selection == nil { try window.move(frame) }
                 else {
-                    status.button?.image = NSImage(systemSymbolName: "checkmark", accessibilityDescription: "Saved")
+                    status.button?.image = NSImage(systemSymbolName: "checkmark", accessibilityDescription: "Position kept")
                     DispatchQueue.main.asyncAfter(deadline: .now()+0.8) {
                         self.status.button?.image = NSImage(systemSymbolName: "rectangle.split.2x2", accessibilityDescription: "WindowHome")
                     }

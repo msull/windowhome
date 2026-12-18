@@ -17,7 +17,7 @@ The build ad hoc signs the app and checks a round trip across the Swift/Rust int
 
 ## Try it
 
-1. Focus Switchboard in its usual spot and press **Control Option Command S** to remember the current window bounds. Alternatively, press **Control Option Command Shift H** and drag on any display's 12 × 8 grid.
+1. Focus Switchboard in its usual spot and press **Control Option Command K** to **Keep** the current position as its home. Alternatively, press **Control Option Command Shift H** and drag on any display's 12 × 8 grid.
 2. Press **Control Option Command Shift 1** and drag over a work area. The window moves there when you release the mouse. Escape or right-click cancels before saving.
 3. Press **Control Option Command H** to send the focused window home, then **Control Option Command 1** to bring it back to work. Use 1 through 5 for different zones. Shortcuts use physical US key positions.
 4. Repeat for each monitor setup. The menu also saves the current position as a zone. Saving again replaces just that slot. Quit from the menu.
