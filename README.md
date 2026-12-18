@@ -3,3 +3,40 @@
 A macOS menu bar tool for sending the focused window home or to one of five shared work zones. Rust stores a separate layout for each set of display UUIDs.
 
 Run the layout tests with `cargo test --locked`.
+
+## Build and run
+
+On macOS with Rust 1.95+ and Xcode command line tools, run
+
+```sh
+scripts/build.sh
+open dist/WindowHome.app
+```
+
+The build ad hoc signs the app and checks a round trip across the Swift/Rust interface. Look for the four-pane rectangle in the menu bar. On first use, grant WindowHome access in System Settings → Privacy & Security → Accessibility. Retry the shortcut. After rebuilding, macOS may need you to remove and re-add the app to that list.
+
+## Try it
+
+1. Focus Switchboard in its usual spot and press **Control Option Command S** to remember the current window bounds. Alternatively, press **Control Option Command Shift H** and drag on any display's 12 × 8 grid.
+2. Press **Control Option Command Shift 1** and drag over a work area. The window moves there when you release the mouse. Escape or right-click cancels before saving.
+3. Press **Control Option Command H** to send the focused window home, then **Control Option Command 1** to bring it back to work. Use 1 through 5 for different zones. Shortcuts use physical US key positions.
+4. Repeat for each monitor setup. The menu also saves the current position as a zone. Saving again replaces just that slot. Quit from the menu.
+
+Homes use the app bundle ID, so multiple windows of one app share a home. Only the focused window moves. Zones are shared by all apps. No automatic moves happen on focus or display changes. An unavailable shortcut is marked in the menu.
+
+## How it works
+
+Rust in `src/lib.rs` resolves placements, validates geometry and saves to `~/Library/Application Support/WindowHome/layouts.json`. The sorted display UUIDs select a profile. Each placement stores the destination UUID and fractions of its usable area. Moving a display or changing its resolution preserves the placement. If a dock presents different UUIDs, define a new profile.
+
+Swift in `native/` implements the menu, system hotkeys, AppKit grid panels and Accessibility calls. The focused window is captured before opening panels. Drawing saves before attempting the move. Apps may clamp dimensions or decline resizing. Full-screen windows are excluded. Saving existing bounds requires the whole window inside a single usable display.
+
+## Checks
+
+```sh
+cargo fmt --all --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+scripts/build.sh
+# With WindowHome quit, briefly register global shortcuts and exit
+dist/WindowHome.app/Contents/MacOS/WindowHome --check-hotkeys
+```

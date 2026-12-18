@@ -221,3 +221,28 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 }
+
+#[allow(unsafe_code)]
+mod bridge {
+    use super::*;
+    use std::ffi::{CStr, CString, c_char};
+    // The app passes two non-null, NUL-terminated UTF-8 strings, valid for this call.
+    #[unsafe(no_mangle)]
+    unsafe extern "C" fn wh_run(path: *const c_char, input: *const c_char) -> *mut c_char {
+        let (path, input) = unsafe { (CStr::from_ptr(path), CStr::from_ptr(input)) };
+        let result = path.to_str().map_err(|e| e.to_string()).and_then(|path| {
+            let req = serde_json::from_slice(input.to_bytes()).map_err(|e| e.to_string())?;
+            handle(Path::new(path), req)
+        });
+        let json = match result {
+            Ok(reply) => serde_json::json!(reply),
+            Err(error) => serde_json::json!({"error":error}),
+        };
+        CString::new(json.to_string()).unwrap().into_raw()
+    }
+    #[unsafe(no_mangle)]
+    unsafe extern "C" fn wh_free(ptr: *mut c_char) {
+        // Swift returns each wh_run result exactly once.
+        drop(unsafe { CString::from_raw(ptr) });
+    }
+}
