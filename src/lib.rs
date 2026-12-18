@@ -1,0 +1,223 @@
+//! Layouts use Accessibility coordinates (points, y grows downwards).
+use serde::{Deserialize, Serialize};
+use std::{collections::BTreeMap, fs, path::Path};
+
+type Rect = [f64; 4];
+
+#[derive(Deserialize)]
+pub struct Request {
+    screens: BTreeMap<String, Rect>,
+    bundle: String,
+    slot: u8,
+    #[serde(default)]
+    selection: Option<Selection>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Selection {
+    Grid { display: String, cells: [u8; 4] },
+    Frame(Rect),
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+struct Place {
+    display: String,
+    fractions: Rect,
+}
+
+type Layouts = BTreeMap<String, BTreeMap<String, Place>>;
+
+#[derive(Serialize, Debug)]
+pub struct Reply {
+    frame: Rect,
+    saved: bool,
+}
+
+fn valid([x, y, w, h]: Rect) -> bool {
+    (x + w).is_finite() && (y + h).is_finite() && w > 0. && h > 0.
+}
+
+fn capture(frame: Rect, screens: &BTreeMap<String, Rect>) -> Result<Place, String> {
+    let [x, y, w, h] = frame;
+    for (id, &[l, t, width, height]) in screens {
+        if valid(frame) && x >= l && y >= t && x + w <= l + width && y + h <= t + height {
+            return Ok(Place {
+                display: id.clone(),
+                fractions: [(x - l) / width, (y - t) / height, w / width, h / height],
+            });
+        }
+    }
+    Err("Window extends beyond a display’s usable area. Choose a grid instead.".into())
+}
+
+fn grid(display: String, [x, y, a, b]: [u8; 4]) -> Result<Place, String> {
+    if x.max(a) >= 12 || y.max(b) >= 8 {
+        return Err("Invalid cell".into());
+    }
+    Ok(Place {
+        display,
+        fractions: [
+            f64::from(x.min(a)) / 12.,
+            f64::from(y.min(b)) / 8.,
+            f64::from(x.abs_diff(a) + 1) / 12.,
+            f64::from(y.abs_diff(b) + 1) / 8.,
+        ],
+    })
+}
+
+fn apply(layouts: &mut Layouts, request: Request) -> Result<Reply, String> {
+    let Request {
+        screens,
+        bundle,
+        slot,
+        selection,
+    } = request;
+    if screens.is_empty()
+        || screens
+            .iter()
+            .any(|(id, &f)| id.is_empty() || id.contains(',') || !valid(f))
+    {
+        return Err("Cannot identify displays".into());
+    }
+    // UUIDs are sorted by BTreeMap. Positions and primary display may change.
+    let profile = screens.keys().cloned().collect::<Vec<_>>().join(",");
+    let key = match slot {
+        0 if !bundle.is_empty() => format!("app:{bundle}"),
+        1..=5 => format!("zone:{slot}"),
+        _ => return Err("Cannot identify app or zone".into()),
+    };
+    let saved = selection.is_some();
+    let place = match selection {
+        Some(Selection::Grid { display, cells }) => grid(display, cells)?,
+        Some(Selection::Frame(frame)) => capture(frame, &screens)?,
+        None => layouts
+            .get(&profile)
+            .and_then(|p| p.get(&key))
+            .cloned()
+            .ok_or("No placement saved here. Add Shift to the shortcut to set one.")?,
+    };
+    let &[l, t, w, h] = screens.get(&place.display).ok_or("Display unavailable")?;
+    let [x, y, a, b] = place.fractions;
+    if !valid(place.fractions) || x < 0. || y < 0. || x + a > 1.000001 || y + b > 1.000001 {
+        return Err("Invalid saved placement".into());
+    }
+    let left = (x * w).round();
+    let top = (y * h).round();
+    let frame = [
+        l + left,
+        t + top,
+        ((x + a) * w).round() - left,
+        ((y + b) * h).round() - top,
+    ];
+    if saved {
+        layouts.entry(profile).or_default().insert(key, place);
+    }
+    Ok(Reply { frame, saved })
+}
+
+pub fn handle(path: &Path, request: Request) -> Result<Reply, String> {
+    let mut layouts = match fs::read(path) {
+        Ok(bytes) => {
+            serde_json::from_slice(&bytes).map_err(|e| format!("Cannot read layouts: {e}"))?
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Layouts::new(),
+        Err(e) => return Err(e.to_string()),
+    };
+    let reply = apply(&mut layouts, request)?;
+    if reply.saved {
+        let tmp = path.with_extension("tmp");
+        let bytes = serde_json::to_vec_pretty(&layouts).map_err(|e| e.to_string())?;
+        fs::create_dir_all(path.parent().ok_or("Invalid storage path")?)
+            .and_then(|()| fs::write(&tmp, bytes))
+            .and_then(|()| fs::rename(tmp, path))
+            .map_err(|e| format!("Cannot save layouts: {e}"))?;
+    }
+    Ok(reply)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn req(slot: u8) -> Request {
+        Request {
+            slot,
+            bundle: "editor".into(),
+            screens: BTreeMap::from([
+                ("top".into(), [-600., -800., 1200., 800.]),
+                ("main".into(), [0., 30., 1440., 870.]),
+            ]),
+            selection: None,
+        }
+    }
+    fn set(slot: u8) -> Request {
+        Request {
+            selection: Some(Selection::Grid {
+                display: "top".into(),
+                cells: [11, 7, 6, 0],
+            }),
+            ..req(slot)
+        }
+    }
+    #[test]
+    fn reverse_drag_above_primary() {
+        assert_eq!(
+            apply(&mut Layouts::new(), set(0)).unwrap().frame,
+            [0., -800., 600., 800.]
+        );
+    }
+    #[test]
+    fn one_home_per_setup() {
+        let mut db = Layouts::new();
+        apply(&mut db, set(0)).unwrap();
+        let mut single = req(0);
+        single.screens.remove("top");
+        assert!(apply(&mut db, single).is_err());
+        let mut solo = req(0);
+        solo.screens.remove("top");
+        solo.selection = Some(Selection::Frame([50., 60., 500., 400.]));
+        apply(&mut db, solo).unwrap();
+        let mut back = req(0);
+        back.screens.insert("top".into(), [1440., 0., 2400., 1600.]);
+        assert_eq!(
+            apply(&mut db, back).unwrap().frame,
+            [2640., 0., 1200., 1600.]
+        );
+    }
+    #[test]
+    fn shared_zone_preserves_private_home() {
+        let mut db = Layouts::new();
+        apply(&mut db, set(0)).unwrap();
+        let mut zone = req(1);
+        zone.selection = Some(Selection::Frame([5., 40., 600., 600.]));
+        apply(&mut db, zone).unwrap();
+        let other = |slot| Request {
+            bundle: "browser".into(),
+            ..req(slot)
+        };
+        assert!(apply(&mut db, other(0)).is_err());
+        assert_eq!(
+            apply(&mut db, other(1)).unwrap().frame,
+            [5., 40., 600., 600.]
+        );
+        assert_eq!(
+            apply(&mut db, req(0)).unwrap().frame,
+            [0., -800., 600., 800.]
+        );
+    }
+    #[test]
+    fn disk_roundtrip_and_corrupt_file() {
+        let dir = std::env::temp_dir().join(format!("windowhome-test-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let path = dir.join("layouts.json");
+        handle(&path, set(0)).unwrap();
+        assert_eq!(
+            handle(&path, req(0)).unwrap().frame,
+            [0., -800., 600., 800.]
+        );
+        fs::write(&path, "bad").unwrap();
+        assert!(handle(&path, set(0)).is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), "bad");
+        fs::remove_dir_all(dir).unwrap();
+    }
+}
