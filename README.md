@@ -11,7 +11,7 @@ brew install --cask msull/windowhome/windowhome
 open -a WindowHome
 ```
 
-Until then, build locally. See [release instructions](RELEASE.md) for signing, notarization, upgrades and the Homebrew tap.
+The [public tap](https://github.com/msull/homebrew-windowhome) will host signed releases. Until then, build locally. See [release instructions](RELEASE.md) for signing, notarization, upgrades and the Homebrew tap.
 
 ## Build and run
 
