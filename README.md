@@ -24,6 +24,19 @@ open dist/WindowHome.app
 
 By default the build signs the app ad hoc and checks a round trip across the Swift/Rust interface. Look for the four-pane rectangle in the menu bar. On first use, grant WindowHome access in System Settings → Privacy & Security → Accessibility. Retry the shortcut. After rebuilding, macOS may need you to remove and re-add the app to that list.
 
+## Resize with arrow keys
+
+Hold **Control Option Command** and press an arrow key to resize the focused window without changing saved positions.
+
+| Key | Action |
+| --- | --- |
+| ↑ | Fill the usable display area. Press again to move to the next display at its full usable size. The cycle wraps around. |
+| ↓ | Use the full width while keeping the current height and vertical position. |
+| ← | Use the left half of the width while keeping the current height and vertical position. |
+| → | Use the right half of the width while keeping the current height and vertical position. |
+
+WindowHome uses the display with the most overlap and respects the menu bar and Dock. Maximizing keeps the window on the desktop without entering macOS full-screen mode.
+
 ## Preview
 
 Press **Control Option Command P** or choose **Preview** in the menu bar. A dashed gold outline marks the frontmost app’s home. Solid outlines mark saved work zones 1–5 for the current display setup. Shared edges get separate outlines and labels. Press **H** or a zone number with the same modifiers to move directly there.

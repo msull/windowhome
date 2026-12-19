@@ -16,15 +16,52 @@ extension NSScreen {
     }
 }
 
+func usableFrames(_ screens: [NSScreen]) throws -> [CGRect] {
+    guard let primary = screens.first else { throw Problem("No display available.") }
+    return screens.map {
+        let f = $0.visibleFrame
+        return CGRect(x: f.minX, y: primary.frame.maxY - f.maxY, width: f.width, height: f.height)
+    }
+}
+
 func displays() throws -> [String: [CGFloat]] {
-    guard let primary = NSScreen.screens.first else { throw Problem("No display available.") }
+    let screens = NSScreen.screens
     var frames: [String: [CGFloat]] = [:]
-    for screen in NSScreen.screens {
+    for (screen, f) in zip(screens, try usableFrames(screens)) {
         guard let id = screen.uuid, frames[id] == nil else { throw Problem("Ambiguous display identity.") }
-        let f = screen.visibleFrame
-        frames[id] = [f.minX, primary.frame.maxY - f.maxY, f.width, f.height]
+        frames[id] = [f.minX, f.minY, f.width, f.height]
     }
     return frames
+}
+
+enum Arrow: Int {
+    case maximize = 40, fullWidth, left, right
+
+    func target(_ frame: [CGFloat], on screens: [CGRect]) -> [CGFloat] {
+        let window = CGRect(x: frame[0], y: frame[1], width: frame[2], height: frame[3])
+        func overlap(_ index: Int) -> CGFloat {
+            let rect = screens[index].intersection(window)
+            return rect.isNull ? 0 : rect.width * rect.height
+        }
+        // usableFrames guarantees a nonempty list in macOS display order.
+        let index = screens.indices.max { overlap($0) < overlap($1) }!
+        let screen = screens[index]
+        let split = screen.minX + floor(screen.width / 2)
+        switch self {
+        case .maximize:
+            // Allow a point of rounding when reading back Accessibility bounds.
+            let filled = abs(window.minX - screen.minX) <= 1 && abs(window.maxX - screen.maxX) <= 1
+                && abs(window.minY - screen.minY) <= 1 && abs(window.maxY - screen.maxY) <= 1
+            let dest = filled ? screens[(index + 1) % screens.count] : screen
+            return [dest.minX, dest.minY, dest.width, dest.height]
+        case .fullWidth:
+            return [screen.minX, window.minY, screen.width, window.height]
+        case .left:
+            return [screen.minX, window.minY, split - screen.minX, window.height]
+        case .right:
+            return [split, window.minY, screen.maxX - split, window.height]
+        }
+    }
 }
 
 struct Window {

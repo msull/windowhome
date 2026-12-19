@@ -70,6 +70,11 @@ final class Controller: NSObject, NSApplicationDelegate {
         }
         addCommand("Move with Grid…", tag: moveOnce, key: kVK_ANSI_G, label: "G")
         addCommand("Preview", tag: previewTag, key: kVK_ANSI_P, label: "P")
+        menu.addItem(.separator())
+        addCommand("Maximize or Move to Next Display", tag: Arrow.maximize.rawValue, key: kVK_UpArrow, label: "↑")
+        addCommand("Full Width", tag: Arrow.fullWidth.rawValue, key: kVK_DownArrow, label: "↓")
+        addCommand("Left Half Width", tag: Arrow.left.rawValue, key: kVK_LeftArrow, label: "←")
+        addCommand("Right Half Width", tag: Arrow.right.rawValue, key: kVK_RightArrow, label: "→")
         let keys = [kVK_ANSI_H,kVK_ANSI_1,kVK_ANSI_2,kVK_ANSI_3,kVK_ANSI_4,kVK_ANSI_5]
         for mode in 0...2 {
             menu.addItem(.separator())
@@ -83,8 +88,8 @@ final class Controller: NSObject, NSApplicationDelegate {
         }
         menu.addItem(.separator())
         if CommandLine.arguments.contains("--check-hotkeys") {
-            print("Registered \(hotkeys.count) of 15 shortcuts on \(NSScreen.screens.count) screens")
-            exit(hotkeys.count == 15 ? 0 : 1)
+            print("Registered \(hotkeys.count) of 19 shortcuts on \(NSScreen.screens.count) screens")
+            exit(hotkeys.count == 19 ? 0 : 1)
         }
         menu.addItem(withTitle: "Quit WindowHome", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     }
@@ -116,6 +121,11 @@ final class Controller: NSObject, NSApplicationDelegate {
                 return
             }
             let window = try Window()
+            if let arrow = Arrow(rawValue: tag) {
+                let target = try arrow.target(window.frame(), on: usableFrames(NSScreen.screens))
+                try window.move(target)
+                return
+            }
             let screens = try displays()
             let slot = tag % 10
             let bundle = window.app.bundleIdentifier ?? ""
@@ -184,6 +194,19 @@ final class Controller: NSObject, NSApplicationDelegate {
 }
 
 if CommandLine.arguments.contains("--self-test") {
+    let primary = CGRect(x: 0, y: 25, width: 1440, height: 850)
+    let left = CGRect(x: -1201, y: -200, width: 1201, height: 900)
+    let screens = [primary, left]
+    let spanning: [CGFloat] = [-400, 73, 500, 375]
+    let maximized: [CGFloat] = [-1201, -200, 1201, 900]
+    let first: [CGFloat] = [0, 25, 1440, 850]
+    precondition(Arrow.maximize.target(spanning, on: screens) == maximized)
+    precondition(Arrow.maximize.target(maximized, on: screens) == first)
+    precondition(Arrow.maximize.target(first, on: screens) == maximized)
+    precondition(Arrow.maximize.target(first, on: [primary]) == first)
+    precondition(Arrow.fullWidth.target(spanning, on: screens) == [-1201, 73, 1201, 375])
+    precondition(Arrow.left.target(spanning, on: screens) == [-1201, 73, 600, 375])
+    precondition(Arrow.right.target(spanning, on: screens) == [-601, 73, 601, 375])
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: dir) }
     let file = dir.appendingPathComponent("layouts.json").path
@@ -217,7 +240,7 @@ if CommandLine.arguments.contains("--self-test") {
     }
     let unchanged = try Data(contentsOf: URL(fileURLWithPath: file))
     precondition(before == unchanged)
-    print("WindowHome grid, preview and bridge OK")
+    print("WindowHome arrows, grid, preview and bridge OK")
 } else {
     let app = NSApplication.shared
     let controller = Controller()
