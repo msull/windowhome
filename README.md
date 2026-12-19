@@ -24,6 +24,12 @@ open dist/WindowHome.app
 
 By default the build signs the app ad hoc and checks a round trip across the Swift/Rust interface. Look for the four-pane rectangle in the menu bar. On first use, grant WindowHome access in System Settings → Privacy & Security → Accessibility. Retry the shortcut. After rebuilding, macOS may need you to remove and re-add the app to that list.
 
+## Preview
+
+Press **Control Option Command P** or choose **Preview** in the menu bar. A dashed gold outline marks the frontmost app’s home. Solid outlines mark saved work zones 1–5 for the current display setup. Shared edges get separate outlines and labels. Press **H** or a zone number with the same modifiers to move directly there.
+
+Preview keeps keyboard focus and passes clicks through. It disappears after four seconds, when you press the shortcut again, or when you use another WindowHome command. It never changes saved positions.
+
 ## Move once
 
 Press **Control Option Command G** or choose **Move with Grid…** in the menu bar. Grids appear on all displays. Click the first corner, move the pointer to preview, then click the opposite corner to move the focused window. Your saved positions stay unchanged.

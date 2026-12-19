@@ -67,6 +67,19 @@ fn grid(display: String, [x, y, a, b]: [u8; 4]) -> Result<Place, String> {
     })
 }
 
+fn profile_id(screens: &BTreeMap<String, Rect>) -> String {
+    // UUIDs are sorted by BTreeMap. Positions and primary display may change.
+    screens.keys().cloned().collect::<Vec<_>>().join(",")
+}
+
+fn slot_key(slot: u8, bundle: &str) -> Option<String> {
+    match slot {
+        0 if !bundle.is_empty() => Some(format!("app:{bundle}")),
+        1..=5 => Some(format!("zone:{slot}")),
+        _ => None,
+    }
+}
+
 fn apply(layouts: &mut Layouts, request: Request) -> Result<Reply, String> {
     let Request {
         screens,
@@ -88,13 +101,8 @@ fn apply(layouts: &mut Layouts, request: Request) -> Result<Reply, String> {
             saved: false,
         });
     }
-    // UUIDs are sorted by BTreeMap. Positions and primary display may change.
-    let profile = screens.keys().cloned().collect::<Vec<_>>().join(",");
-    let key = match slot {
-        0 if !bundle.is_empty() => format!("app:{bundle}"),
-        1..=5 => format!("zone:{slot}"),
-        _ => return Err("Cannot identify app or zone".into()),
-    };
+    let profile = profile_id(&screens);
+    let key = slot_key(slot, &bundle).ok_or("Cannot identify app or zone")?;
     let saved = selection.is_some();
     let place = match selection {
         Some(Selection::Move { .. }) => unreachable!(),
@@ -130,18 +138,53 @@ fn resolve(screens: &BTreeMap<String, Rect>, place: &Place) -> Result<Rect, Stri
     Ok(frame)
 }
 
+fn read_layouts(path: &Path) -> Result<Layouts, String> {
+    match fs::read(path) {
+        Ok(bytes) => {
+            serde_json::from_slice(&bytes).map_err(|e| format!("Cannot read layouts: {e}"))
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Layouts::new()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+#[derive(Serialize, Debug)]
+struct Marker {
+    display: String,
+    slot: u8,
+    frame: Rect,
+}
+
+fn preview(
+    layouts: &Layouts,
+    screens: &BTreeMap<String, Rect>,
+    bundle: &str,
+) -> Result<Vec<Marker>, String> {
+    let mut markers = Vec::new();
+    let Some(layout) = layouts.get(&profile_id(screens)) else {
+        return Ok(markers);
+    };
+    for slot in 0..=5 {
+        let Some(key) = slot_key(slot, bundle) else {
+            continue;
+        };
+        if let Some(place) = layout.get(&key) {
+            markers.push(Marker {
+                display: place.display.clone(),
+                slot,
+                frame: resolve(screens, place)?,
+            });
+        }
+    }
+    Ok(markers)
+}
+
 pub fn handle(path: &Path, request: Request) -> Result<Reply, String> {
     // One-time moves work even if the layout file is inaccessible.
     if matches!(request.selection, Some(Selection::Move { .. })) {
         return apply(&mut Layouts::new(), request);
     }
-    let mut layouts = match fs::read(path) {
-        Ok(bytes) => {
-            serde_json::from_slice(&bytes).map_err(|e| format!("Cannot read layouts: {e}"))?
-        }
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Layouts::new(),
-        Err(e) => return Err(e.to_string()),
-    };
+    let mut layouts = read_layouts(path)?;
     let reply = apply(&mut layouts, request)?;
     if reply.saved {
         let tmp = path.with_extension("tmp");
@@ -236,6 +279,30 @@ mod tests {
         );
     }
     #[test]
+    fn preview_follows_app_and_display_set() {
+        let mut db = Layouts::new();
+        apply(&mut db, set(0)).unwrap();
+        apply(&mut db, set(5)).unwrap();
+        let mut zone = req(2);
+        zone.selection = Some(Selection::Frame([5., 40., 600., 600.]));
+        apply(&mut db, zone).unwrap();
+        let mut screens = req(0).screens;
+        let markers = preview(&db, &screens, "editor").unwrap();
+        assert_eq!(
+            markers.iter().map(|m| m.slot).collect::<Vec<_>>(),
+            [0, 2, 5]
+        );
+        assert_eq!(markers[0].display, "top");
+        assert_eq!(markers[0].frame, markers[2].frame);
+        assert_eq!(markers[1].frame, [5., 40., 600., 600.]);
+        for app in ["browser", ""] {
+            assert_eq!(preview(&db, &screens, app).unwrap().len(), 2);
+        }
+        screens.remove("top");
+        assert!(preview(&db, &screens, "editor").unwrap().is_empty());
+    }
+
+    #[test]
     fn disk_roundtrip_and_corrupt_file() {
         let dir = std::env::temp_dir().join(format!("windowhome-test-{}", std::process::id()));
         fs::create_dir(&dir).unwrap();
@@ -256,16 +323,37 @@ mod tests {
 mod bridge {
     use super::*;
     use std::ffi::{CStr, CString, c_char};
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Command {
+        Preview {
+            preview: String,
+            screens: BTreeMap<String, Rect>,
+        },
+        Placement(Request),
+    }
+
     // The app passes two non-null, NUL-terminated UTF-8 strings, valid for this call.
     #[unsafe(no_mangle)]
     unsafe extern "C" fn wh_run(path: *const c_char, input: *const c_char) -> *mut c_char {
         let (path, input) = unsafe { (CStr::from_ptr(path), CStr::from_ptr(input)) };
         let result = path.to_str().map_err(|e| e.to_string()).and_then(|path| {
             let req = serde_json::from_slice(input.to_bytes()).map_err(|e| e.to_string())?;
-            handle(Path::new(path), req)
+            let path = Path::new(path);
+            match req {
+                Command::Preview {
+                    preview: bundle,
+                    screens,
+                } => Ok(
+                    serde_json::json!({"markers":preview(&read_layouts(path)?,&screens,&bundle)?}),
+                ),
+                Command::Placement(request) => {
+                    handle(path, request).map(|reply| serde_json::json!(reply))
+                }
+            }
         });
         let json = match result {
-            Ok(reply) => serde_json::json!(reply),
+            Ok(reply) => reply,
             Err(error) => serde_json::json!({"error":error}),
         };
         CString::new(json.to_string()).unwrap().into_raw()

@@ -5,13 +5,24 @@ func placement(_ path: String, screens: [String: [CGFloat]], bundle: String, slo
                selection: [String: Any]?) throws -> [CGFloat] {
     var request: [String: Any] = ["screens": screens, "bundle": bundle, "slot": slot]
     request["selection"] = selection
+    let output = try query(path, request)
+    guard let frame = output.frame, frame.count == 4 else { throw Problem("Invalid layout.") }
+    return frame
+}
+
+struct LayoutResponse: Decodable {
+    let markers: [Marker]?
+    let frame: [CGFloat]?
+    let error: String?
+}
+
+func query(_ path: String, _ request: [String: Any]) throws -> LayoutResponse {
     let input = try JSONSerialization.data(withJSONObject: request)
     let result = wh_run(path, String(decoding: input, as: UTF8.self))
     defer { wh_free(result) }
-    let output = try JSONSerialization.jsonObject(with: Data(String(cString: result).utf8)) as? [String: Any]
-    if let error = output?["error"] as? String { throw Problem(error) }
-    guard let frame = output?["frame"] as? [NSNumber], frame.count == 4 else { throw Problem("Invalid layout.") }
-    return frame.map { CGFloat($0.doubleValue) }
+    let output = try JSONDecoder().decode(LayoutResponse.self, from: Data(String(cString: result).utf8))
+    if let error = output.error { throw Problem(error) }
+    return output
 }
 
 final class Controller: NSObject, NSApplicationDelegate {
@@ -21,6 +32,8 @@ final class Controller: NSObject, NSApplicationDelegate {
     var panels: [NSPanel] = []
     var hotkeys: [EventHotKeyRef] = []
     let moveOnce = 30
+    let previewTag = 31
+    let preview = Preview()
     var restore: NSRunningApplication?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -56,6 +69,7 @@ final class Controller: NSObject, NSApplicationDelegate {
             item.tag = tag
         }
         addCommand("Move with Grid…", tag: moveOnce, key: kVK_ANSI_G, label: "G")
+        addCommand("Preview", tag: previewTag, key: kVK_ANSI_P, label: "P")
         let keys = [kVK_ANSI_H,kVK_ANSI_1,kVK_ANSI_2,kVK_ANSI_3,kVK_ANSI_4,kVK_ANSI_5]
         for mode in 0...2 {
             menu.addItem(.separator())
@@ -69,8 +83,8 @@ final class Controller: NSObject, NSApplicationDelegate {
         }
         menu.addItem(.separator())
         if CommandLine.arguments.contains("--check-hotkeys") {
-            print("Registered \(hotkeys.count) of 14 shortcuts on \(NSScreen.screens.count) screens")
-            exit(hotkeys.count == 14 ? 0 : 1)
+            print("Registered \(hotkeys.count) of 15 shortcuts on \(NSScreen.screens.count) screens")
+            exit(hotkeys.count == 15 ? 0 : 1)
         }
         menu.addItem(withTitle: "Quit WindowHome", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     }
@@ -88,7 +102,19 @@ final class Controller: NSObject, NSApplicationDelegate {
 
     func performAction(_ tag: Int) {
         if !panels.isEmpty { closeGrid(); return }
+        if preview.visible {
+            preview.hide()
+            if tag == previewTag { return }
+        }
         do {
+            if tag == previewTag {
+                let screens = try displays()
+                let bundle = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
+                let response = try query(path, ["screens": screens, "preview": bundle])
+                guard let markers = response.markers else { throw Problem("Invalid preview.") }
+                preview.show(markers, screens: screens)
+                return
+            }
             let window = try Window()
             let screens = try displays()
             let slot = tag % 10
@@ -152,6 +178,7 @@ final class Controller: NSObject, NSApplicationDelegate {
         restore = nil
     }
     func applicationDidChangeScreenParameters(_ notification: Notification) {
+        preview.hide()
         if !panels.isEmpty { closeGrid() }
     }
 }
@@ -175,7 +202,22 @@ if CommandLine.arguments.contains("--self-test") {
                              selection: ["move": ["display":"upper", "cells":cells]])
     let after = try Data(contentsOf: URL(fileURLWithPath: file))
     precondition(once == [500,-800,600,800] && before == after)
-    print("WindowHome grid and bridge OK")
+    let preview = try query(file, ["screens": displays, "preview": "test"])
+    let home = preview.markers!.first!
+    precondition(home.slot == 0 && home.display == "upper")
+    let rect = home.localRect(on: displays["upper"]!)
+    precondition(rect == CGRect(x: 0, y: 0, width: 600, height: 800))
+    var badges: [CGRect] = []
+    for slot in 0...5 {
+        let shared = CGRect(x: 0, y: 0, width: 100, height: 80)
+        let badge = PreviewRegion(slot: slot, rect: shared).badge(in: rect, avoiding: badges)
+        precondition(!badge.isEmpty && rect.contains(badge))
+        precondition(!badges.contains(where: { $0.intersects(badge) }))
+        badges.append(badge)
+    }
+    let unchanged = try Data(contentsOf: URL(fileURLWithPath: file))
+    precondition(before == unchanged)
+    print("WindowHome grid, preview and bridge OK")
 } else {
     let app = NSApplication.shared
     let controller = Controller()
