@@ -19,10 +19,12 @@ On macOS with Rust 1.95+ and Xcode command line tools, run
 
 ```sh
 scripts/build.sh
-open dist/WindowHome.app
+open "dist/WindowHome Dev.app"
 ```
 
-By default the build signs the app ad hoc and checks a round trip across the Swift/Rust interface. Look for the four-pane rectangle in the menu bar. On first use, grant WindowHome access in System Settings → Privacy & Security → Accessibility. Retry the shortcut. After rebuilding, macOS may need you to remove and re-add the app to that list.
+**WindowHome Dev** has its own bundle ID (`local.sully.WindowHome.dev`) and shares saved layouts with WindowHome. Quit the installed app before launching Dev because both register the same global shortcuts.
+
+By default the build signs the app ad hoc and checks a round trip across the Swift/Rust interface. Look for the four-pane rectangle in the menu bar. On first use, grant WindowHome Dev access in System Settings → Privacy & Security → Accessibility. Retry the shortcut. After rebuilding, macOS may need you to remove and re-add the app to that list.
 
 ## Resize with arrow keys
 
@@ -74,5 +76,5 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 scripts/build.sh
 # With WindowHome quit, briefly register global shortcuts and exit
-dist/WindowHome.app/Contents/MacOS/WindowHome --check-hotkeys
+"dist/WindowHome Dev.app/Contents/MacOS/WindowHome Dev" --check-hotkeys
 ```

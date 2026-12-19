@@ -16,7 +16,7 @@ repo=${TAP_REPO:-msull/homebrew-windowhome}
 mkdir -p "$out"
 work=$(mktemp -d "$out/.package.XXXXXX")
 trap 'rm -rf "$work"' EXIT
-scripts/build.sh "$work"
+scripts/build.sh --release "$work"
 app="$work/WindowHome.app"
 name="WindowHome-$version-arm64.zip"
 if [[ "$mode" == --notarize ]]; then

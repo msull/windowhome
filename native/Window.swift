@@ -71,7 +71,7 @@ struct Window {
     init() throws {
         guard AXIsProcessTrusted() else {
             _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
-            throw Problem("Allow WindowHome in System Settings → Privacy & Security → Accessibility, then retry.")
+            throw Problem("Allow \(appName) in System Settings → Privacy & Security → Accessibility, then retry.")
         }
         guard let active = NSWorkspace.shared.frontmostApplication, active != .current else {
             throw Problem("Focus a window in another app first.")

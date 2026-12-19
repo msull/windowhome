@@ -1,6 +1,8 @@
 import AppKit
 import Carbon
 
+let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "WindowHome"
+
 func placement(_ path: String, screens: [String: [CGFloat]], bundle: String, slot: Int,
                selection: [String: Any]?) throws -> [CGFloat] {
     var request: [String: Any] = ["screens": screens, "bundle": bundle, "slot": slot]
@@ -37,8 +39,8 @@ final class Controller: NSObject, NSApplicationDelegate {
     var restore: NSRunningApplication?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        status.button?.image = NSImage(systemSymbolName: "rectangle.split.2x2", accessibilityDescription: "WindowHome")
-        status.button?.toolTip = "WindowHome"
+        status.button?.image = NSImage(systemSymbolName: "rectangle.split.2x2", accessibilityDescription: appName)
+        status.button?.toolTip = appName
         let menu = NSMenu()
         status.menu = menu
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
@@ -91,7 +93,7 @@ final class Controller: NSObject, NSApplicationDelegate {
             print("Registered \(hotkeys.count) of 19 shortcuts on \(NSScreen.screens.count) screens")
             exit(hotkeys.count == 19 ? 0 : 1)
         }
-        menu.addItem(withTitle: "Quit WindowHome", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: "Quit \(appName)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     }
 
     @objc func chosen(_ item: NSMenuItem) {
@@ -100,7 +102,7 @@ final class Controller: NSObject, NSApplicationDelegate {
 
     func report(_ error: Error) {
         let alert = NSAlert()
-        alert.messageText = "WindowHome"
+        alert.messageText = appName
         alert.informativeText = error.localizedDescription
         alert.runModal()
     }
@@ -174,7 +176,7 @@ final class Controller: NSObject, NSApplicationDelegate {
                 else {
                     status.button?.image = NSImage(systemSymbolName: "checkmark", accessibilityDescription: "Position kept")
                     DispatchQueue.main.asyncAfter(deadline: .now()+0.8) {
-                        self.status.button?.image = NSImage(systemSymbolName: "rectangle.split.2x2", accessibilityDescription: "WindowHome")
+                        self.status.button?.image = NSImage(systemSymbolName: "rectangle.split.2x2", accessibilityDescription: appName)
                     }
                 }
             }

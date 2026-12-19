@@ -6,6 +6,8 @@ The initial build targets Apple Silicon and macOS 13 or newer. The bundle keeps 
 
 Run `scripts/check.sh` from the project root with Homebrew, Swift and Rust installed. This runs Rust checks, builds the app with hardened runtime, makes a ZIP in `dist/local`, unpacks and verifies the app, runs its bridge self-test, loads the generated cask in Homebrew, and exercises the release sequence against fake GitHub and download commands. The local archive is ad hoc signed and intended for this Mac. Never publish it. Homebrew's Ruby loader is an internal API and may need adaptation after a Homebrew update.
 
+For interactive testing, run `scripts/build.sh` to build `dist/WindowHome Dev.app`. Packaging explicitly uses `scripts/build.sh --release` for both rehearsal and distribution to preserve the published name and identifier.
+
 To build with an installed signing identity, set `CODESIGN_IDENTITY` to its SHA-1 fingerprint and run `scripts/build.sh`. To rebuild the icon after editing the drawing, run
 
 ```sh
