@@ -1,6 +1,10 @@
 # WindowHome
 
+If you’re anything like me, you have a spot on your monitors for each app. My calendar goes here, my notes go over there, and my terminal lives up in the corner. I also keep a few zones open for whatever I’m working on, sometimes tiled side by side. I built WindowHome around that habit. I give each app a “home” by saving its size and position. When I need to focus on a terminal session, one shortcut brings the window into my work zone. When I’m done, another shortcut sends it right back home.
+
 A macOS menu bar tool for sending the focused window home or to one of five shared work zones. Rust stores a separate layout for each set of display UUIDs.
+
+![WindowHome demo showing how to save a home, draw zones and move windows across two displays using keyboard shortcuts](docs/windowhome-demo.gif)
 
 ## Install
 
