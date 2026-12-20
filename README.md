@@ -28,7 +28,7 @@ open "dist/WindowHome Dev.app"
 
 **WindowHome Dev** has its own bundle ID (`local.sully.WindowHome.dev`) and shares saved layouts with WindowHome. Quit the installed app before launching Dev because both register the same global shortcuts.
 
-By default the build signs the app ad hoc and checks a round trip across the Swift/Rust interface. Look for the four-pane rectangle in the menu bar. On first use, grant WindowHome Dev access in System Settings → Privacy & Security → Accessibility. Retry the shortcut. After rebuilding, macOS may need you to remove and re-add the app to that list.
+By default the build signs the app ad hoc and checks a round trip across the Swift/Rust interface. At launch, the app icon appears for a second, then the four-pane icon in the menu bar briefly fills in. On first use, grant WindowHome Dev access in System Settings → Privacy & Security → Accessibility. Retry the shortcut. After rebuilding, macOS may need you to remove and re-add the app to that list.
 
 ## Resize with arrow keys
 

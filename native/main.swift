@@ -94,6 +94,7 @@ final class Controller: NSObject, NSApplicationDelegate {
             exit(hotkeys.count == 19 ? 0 : 1)
         }
         menu.addItem(withTitle: "Quit \(appName)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        if let button = status.button { LaunchSplash.show(for: button) }
     }
 
     @objc func chosen(_ item: NSMenuItem) {
